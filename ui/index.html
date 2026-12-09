@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LLM Observability — OpenTelemetry Trace Waterfall &amp; Root-Cause Inspector</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <h1>LLM Observability &amp; Trace-Only RCA Inspector</h1>
+        <p class="subtitle">OpenTelemetry GenAI Semantic Conventions · Zero Response-Text Inspection</p>
+      </div>
+    </div>
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="inspector">Trace Waterfall</button>
+      <button class="tab-btn" data-tab="benchmark">Baseline vs. OTel</button>
+      <button class="tab-btn" data-tab="architecture">Architecture</button>
+    </nav>
+  </header>
+
+  <main class="container">
+    <section class="kpi-strip" id="kpi-strip">
+      <div class="kpi-card">
+        <span class="kpi-label">Live Traced Runs</span>
+        <strong class="kpi-val" id="kpi-total">—</strong>
+        <span class="kpi-sub" id="kpi-total-sub">Loading traces...</span>
+      </div>
+      <div class="kpi-card accent-red">
+        <span class="kpi-label">Silent-200 Catch Rate</span>
+        <strong class="kpi-val" id="kpi-silent">—</strong>
+        <span class="kpi-sub" id="kpi-silent-sub">Baseline vs. OTel Engine</span>
+      </div>
+      <div class="kpi-card accent-green">
+        <span class="kpi-label">OTel Detection F1</span>
+        <strong class="kpi-val" id="kpi-f1">—</strong>
+        <span class="kpi-sub" id="kpi-f1-sub">Precision / Recall</span>
+      </div>
+      <div class="kpi-card accent-blue">
+        <span class="kpi-label">Root-Cause Attribution</span>
+        <strong class="kpi-val" id="kpi-rca">—</strong>
+        <span class="kpi-sub" id="kpi-rca-sub">Exact class + culprit span_id</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">OTel Span Overhead</span>
+        <strong class="kpi-val" id="kpi-overhead">—</strong>
+        <span class="kpi-sub" id="kpi-overhead-sub">SDK vs. NoOpTracerProvider</span>
+      </div>
+    </section>
+
+    <section id="tab-inspector" class="tab-panel active">
+      <div class="filter-bar">
+        <div class="filter-pills" id="filter-pills">
+          <button class="pill active" data-filter="ALL">All Traces</button>
+          <button class="pill" data-filter="HEALTHY">Healthy</button>
+          <button class="pill pill-red" data-filter="BAD_RETRIEVAL_STALE_INDEX">Bad Retrieval (Stale Index)</button>
+          <button class="pill pill-red" data-filter="AGENT_TOOL_LOOP">Agent Tool Loop</button>
+          <button class="pill pill-red" data-filter="PROMPT_REGRESSION_TOKEN_BLOAT">Prompt Token Bloat</button>
+        </div>
+        <span class="calibration-note" id="calibration-note">Baseline input tokens: —</span>
+      </div>
+
+      <div class="workspace">
+        <aside class="trace-list-panel">
+          <div class="panel-header">
+            <h2>Exported OTel Traces</h2>
+            <span id="trace-count-badge" class="badge">0</span>
+          </div>
+          <div class="trace-list" id="trace-list"></div>
+        </aside>
+
+        <div class="detail-panel" id="detail-panel">
+          <div class="empty-state">Select a trace to inspect its W3C OpenTelemetry span waterfall and trace-only diagnosis.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-benchmark" class="tab-panel">
+      <div class="card">
+        <h2>Baseline HTTP Monitor vs. OTel Trace-Only Diagnostics Engine</h2>
+        <p class="muted" id="bench-meta">Loading live 30-trace benchmark results...</p>
+        <div class="table-wrap">
+          <table class="data-table" id="comparison-table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th>Baseline (HTTP + Length/Error)</th>
+                <th>OTel Trace-Only Engine</th>
+                <th>Delta</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Per-Failure Breakdown (Live Hugging Face Router Traces)</h2>
+        <div class="table-wrap">
+          <table class="data-table" id="breakdown-table">
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Count</th>
+                <th>HTTP 200 Rate</th>
+                <th>Baseline Caught</th>
+                <th>OTel Caught</th>
+                <th>Mean Input Tokens</th>
+                <th>Mean Similarity</th>
+                <th>Mean Tool Spans</th>
+                <th>Mean Cost (USD)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-architecture" class="tab-panel">
+      <div class="card arch-card">
+        <h2>System Architecture — OTel GenAI Pipeline &amp; Trace-Only Diagnostics</h2>
+        <p class="muted">Rendered directly from <code>doc/architecture.excalidraw</code>.</p>
+        <div class="arch-frame">
+          <img src="/architecture.svg" alt="LLM Observability OpenTelemetry Architecture" />
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

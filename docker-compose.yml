@@ -1,0 +1,11 @@
+services:
+  inspector:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - TRACE_FILE=/app/bench/results/live_otel_traces.jsonl
+      - BENCH_RESULTS_FILE=/app/bench/results/results.json
+      - HF_TOKEN=${HF_TOKEN:-}
+    volumes:
+      - ./bench/results:/app/bench/results

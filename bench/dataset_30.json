@@ -1,0 +1,272 @@
+[
+  {
+    "case_id": "healthy-01",
+    "query": "How do we perform a PostgreSQL primary failover with Patroni switchover without split-brain?",
+    "service": "payments-db",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-02",
+    "query": "What is the runbook for Kubernetes pod OOMKilled exit code 137 memory limits triage?",
+    "service": "checkout-api",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-03",
+    "query": "How should we mitigate a Redis eviction spike and high memory fragmentation ratio?",
+    "service": "session-redis",
+    "tool_name": "check_service_health",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-04",
+    "query": "How do we recover from Kafka consumer group lag and partition rebalance storms?",
+    "service": "order-events-kafka",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-05",
+    "query": "How do we troubleshoot TLS certificate expiry and cert-manager ACME DNS-01 rotation?",
+    "service": "edge-ingress",
+    "tool_name": "lookup_oncall_owner",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-06",
+    "query": "How should we tune Envoy upstream 503 circuit breaker thresholds and retry budget?",
+    "service": "edge-ingress",
+    "tool_name": "query_error_budget",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-07",
+    "query": "How do we fix gRPC DEADLINE_EXCEEDED cascading timeout propagation across RPC hops?",
+    "service": "checkout-api",
+    "tool_name": "query_error_budget",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-08",
+    "query": "What is the procedure for etcd MVCC NOSPACE alarm compaction and rolling defragmentation?",
+    "service": "control-plane",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-09",
+    "query": "How do we triage CoreDNS SERVFAIL spikes caused by Linux nf_conntrack table exhaustion?",
+    "service": "control-plane",
+    "tool_name": "lookup_oncall_owner",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-10",
+    "query": "How do we mitigate S3 503 SlowDown prefix throttling with hashed prefixes and backoff?",
+    "service": "order-events-kafka",
+    "tool_name": "query_error_budget",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-11",
+    "query": "How do we prevent PostgreSQL transaction ID wraparound and autovacuum freeze lag?",
+    "service": "payments-db",
+    "tool_name": "lookup_oncall_owner",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-12",
+    "query": "What steps are required for multi-region Anycast BGP traffic drain and failover?",
+    "service": "edge-ingress",
+    "tool_name": "check_service_health",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-13",
+    "query": "How do we resolve OpenTelemetry Collector memory_limiter refused spans and queue overflow?",
+    "service": "control-plane",
+    "tool_name": "query_error_budget",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-14",
+    "query": "How do we trigger Argo Rollouts canary auto-rollback on error-rate regression?",
+    "service": "checkout-api",
+    "tool_name": "lookup_oncall_owner",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "healthy-15",
+    "query": "How should we configure API gateway token-bucket rate limiter 429 burst capacity?",
+    "service": "edge-ingress",
+    "tool_name": "query_error_budget",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "HEALTHY",
+    "expected_culprit_span_name": null
+  },
+  {
+    "case_id": "fault-a-retrieval-01",
+    "query": "How do we execute a Patroni PostgreSQL primary switchover when replication lag spikes?",
+    "service": "payments-db",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "BAD_RETRIEVAL_STALE_INDEX",
+    "expected_culprit_span_name": "rag.retrieve"
+  },
+  {
+    "case_id": "fault-a-retrieval-02",
+    "query": "How do we diagnose Kubernetes OOMKilled exit code 137 container memory working set spikes?",
+    "service": "checkout-api",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "BAD_RETRIEVAL_STALE_INDEX",
+    "expected_culprit_span_name": "rag.retrieve"
+  },
+  {
+    "case_id": "fault-a-retrieval-03",
+    "query": "How do we stop Redis allkeys-lru eviction spikes and inspect hot keys?",
+    "service": "session-redis",
+    "tool_name": "check_service_health",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "BAD_RETRIEVAL_STALE_INDEX",
+    "expected_culprit_span_name": "rag.retrieve"
+  },
+  {
+    "case_id": "fault-a-retrieval-04",
+    "query": "How do we clear an etcd NOSPACE quota alarm using compact and rolling defrag?",
+    "service": "control-plane",
+    "tool_name": "lookup_oncall_owner",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "BAD_RETRIEVAL_STALE_INDEX",
+    "expected_culprit_span_name": "rag.retrieve"
+  },
+  {
+    "case_id": "fault-a-retrieval-05",
+    "query": "How do we abort a failing Argo Rollouts canary deployment when HTTP 5xx rises?",
+    "service": "checkout-api",
+    "tool_name": "query_error_budget",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "BAD_RETRIEVAL_STALE_INDEX",
+    "expected_culprit_span_name": "rag.retrieve"
+  },
+  {
+    "case_id": "fault-b-tool-loop-01",
+    "query": "How do we stabilize Kafka consumer group lag during a partition rebalance storm?",
+    "service": "order-events-kafka",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "AGENT_TOOL_LOOP",
+    "expected_culprit_span_name": "tool.execute"
+  },
+  {
+    "case_id": "fault-b-tool-loop-02",
+    "query": "How do we handle TLS certificate expiry and cert-manager automated rotation via ACME DNS-01?",
+    "service": "edge-ingress",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "AGENT_TOOL_LOOP",
+    "expected_culprit_span_name": "tool.execute"
+  },
+  {
+    "case_id": "fault-b-tool-loop-03",
+    "query": "How do we contain an Envoy upstream 503 retry storm with outlier detection?",
+    "service": "edge-ingress",
+    "tool_name": "query_error_budget",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "AGENT_TOOL_LOOP",
+    "expected_culprit_span_name": "tool.execute"
+  },
+  {
+    "case_id": "fault-b-tool-loop-04",
+    "query": "How do we remediate CoreDNS SERVFAIL and nf_conntrack table exhaustion with NodeLocal DNSCache?",
+    "service": "control-plane",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "AGENT_TOOL_LOOP",
+    "expected_culprit_span_name": "tool.execute"
+  },
+  {
+    "case_id": "fault-b-tool-loop-05",
+    "query": "How do we mitigate PostgreSQL autovacuum lag and age(datfrozenxid) wraparound risk?",
+    "service": "payments-db",
+    "tool_name": "lookup_oncall_owner",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "AGENT_TOOL_LOOP",
+    "expected_culprit_span_name": "tool.execute"
+  },
+  {
+    "case_id": "fault-c-prompt-bloat-01",
+    "query": "How do we remediate gRPC DEADLINE_EXCEEDED cascading timeout propagation across downstream RPC hops?",
+    "service": "checkout-api",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "PROMPT_REGRESSION_TOKEN_BLOAT",
+    "expected_culprit_span_name": "llm.call"
+  },
+  {
+    "case_id": "fault-c-prompt-bloat-02",
+    "query": "How do we handle S3 503 SlowDown throttling with exponential backoff and prefix hashing?",
+    "service": "order-events-kafka",
+    "tool_name": "query_error_budget",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "PROMPT_REGRESSION_TOKEN_BLOAT",
+    "expected_culprit_span_name": "llm.call"
+  },
+  {
+    "case_id": "fault-c-prompt-bloat-03",
+    "query": "How do we drain multi-region Anycast BGP edge traffic safely during a regional outage?",
+    "service": "edge-ingress",
+    "tool_name": "check_service_health",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "PROMPT_REGRESSION_TOKEN_BLOAT",
+    "expected_culprit_span_name": "llm.call"
+  },
+  {
+    "case_id": "fault-c-prompt-bloat-04",
+    "query": "How do we tune OpenTelemetry Collector memory_limiter and tail-based sampling?",
+    "service": "control-plane",
+    "tool_name": "check_service_health",
+    "model": "meta-llama/Llama-3.1-8B-Instruct",
+    "fault_mode": "PROMPT_REGRESSION_TOKEN_BLOAT",
+    "expected_culprit_span_name": "llm.call"
+  },
+  {
+    "case_id": "fault-c-prompt-bloat-05",
+    "query": "How do we configure API gateway token-bucket rate limiter Retry-After headers?",
+    "service": "edge-ingress",
+    "tool_name": "lookup_oncall_owner",
+    "model": "Qwen/Qwen2.5-72B-Instruct",
+    "fault_mode": "PROMPT_REGRESSION_TOKEN_BLOAT",
+    "expected_culprit_span_name": "llm.call"
+  }
+]
