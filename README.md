@@ -1,89 +1,35 @@
-# LLM Observability: OpenTelemetry Traces + Trace-Only Failure Diagnostics Engine
+# LLM Observability: OpenTelemetry Traces + Trace-Only Root-Cause Diagnostics
 
-**Design:** [doc/system_design.md](doc/system_design.md) · **API:** [doc/api.md](doc/api.md) · **UI:** static FastAPI Trace Waterfall & RCA Inspector served at `/`
+**Design:** [doc/system_design.md](doc/system_design.md) · **API:** [doc/api.md](doc/api.md) · **Staff Review:** [doc/fable52_review.md](doc/fable52_review.md) · **UI:** Static-first Editorial Blueprint Trace Waterfall & Animated Flow Inspector (`ui/`, ready for local FastAPI or AWS CloudFront S3)
 
-Production RAG and tool-using LLM agents routinely fail while returning `HTTP 200 OK` and fluent 700-character responses. A stale vector namespace, a flaky tool wrapper trapped in retries, or a regressed prompt template bloating token spend by 10x will pass every HTTP status check and response-length alert.
+Production RAG and tool-using LLM agents routinely fail while returning `HTTP 200 OK` and fluent 272–843 character responses (308–843 chars across our 15 failure runs). A misrouted vector namespace, an agent trapped in ambiguous tool retries, or a regressed prompt template inflating token spend by 10x will pass every HTTP status-code check and response-length alert.
 
-This repository instruments a multi-stage SRE runbook RAG + tool-calling agent with **`opentelemetry-sdk`** using **W3C `trace_id`/`span_id`** propagation and **OpenTelemetry GenAI Semantic Conventions (`gen_ai.*`)**, exports completed spans via a custom `JSONLSpanExporter`, and runs a **Trace-Only Root-Cause Diagnostics Engine** (`src/llm_obs/diagnostics.py`) that classifies failures and pinpoints the exact culprit `span_id` **strictly from exported span attributes — zero response-prose inspection and zero `print(response)` debugging**.
+This repository instruments a multi-stage SRE runbook RAG + tool-calling agent with **`opentelemetry-sdk`**, exports structured spans via a custom `JSONLSpanExporter`, and runs a deterministic **Trace-Only Root-Cause Diagnostics Engine** (`src/llm_obs/diagnostics.py`) that classifies three planted silent-200 failure classes and localizes the culprit `span_id` **strictly from exported span attributes — without reading response prose or application stdout logs**.
 
-- **Full OTel GenAI Span Hierarchy (`src/llm_obs/telemetry.py`):** Emits `agent.run` (root) -> `rag.retrieve`, `tool.execute` (1..N), and `llm.call` (live streaming SSE with real `llm.ttft_ms`, token usage, and upstream USD cost). `SpanRecord` uses Pydantic `extra="forbid"` so response text or stdout logs cannot enter the diagnostics path.
-- **3 Planted Silent-200 Production Failures:** Executed live against `https://router.huggingface.co/v1/chat/completions` (`meta-llama/Llama-3.1-8B-Instruct` and `Qwen/Qwen2.5-72B-Instruct`):
-  - **Failure A — `BAD_RETRIEVAL_STALE_INDEX`:** Queries hit stale namespace `legacy-office-archive-2021` (`index_v0_stale`), yielding `rag.max_similarity = 0.0` and `rag.doc_ids = []` while still returning `HTTP 200 OK`.
-  - **Failure B — `AGENT_TOOL_LOOP`:** A flaky telemetry probe returns an ambiguous retry payload (`AMBIGUOUS_PROBE_TIMEOUT`), causing 4 repeated `tool.execute` spans with the identical `tool.args_hash` before falling back and returning `HTTP 200 OK`.
-  - **Failure C — `PROMPT_REGRESSION_TOKEN_BLOAT`:** Prompt template `v2-bloated` injects redundant governance appendices and duplicated context, spiking `gen_ai.usage.input_tokens` ~10.7x above the calibrated median (`3,012.6` vs `281.5`) and inflating mean USD cost `7.58x` while returning `HTTP 200 OK`.
-- **Trace-Only Root-Cause Diagnostics Engine (`src/llm_obs/diagnostics.py`):** Reloads only `bench/results/live_otel_traces.jsonl`, calibrates baseline token/cost medians unsupervised, classifies every trace across 4 classes, and returns exact `culprit_span_id`, waterfall path, anomalous OTel attributes, and remediation pointers.
-- **Interactive Trace Waterfall & RCA Inspector (`ui/` + `src/llm_obs/server.py`):** Zero-build FastAPI UI rendering span timelines, highlighting culprit spans in red, displaying Baseline vs. OTel metrics, and embedding the Excalidraw architecture SVG.
+> **Benchmark Honesty Note:** On the 30 live traces below (15 healthy + 15 planted silent-200 failures), the deterministic span rules recover **15/15 planted faults by construction** because the failure modes were designed alongside the span invariants and sit across wide empirical threshold gaps. The defensible engineering value of distributed spans here is **per-request causal localization** (pinpointing the exact failing `span_id`, `args_hash`, or `prompt_version` inside a single trace without logging user-facing response text), not a headline `F1 = 1.000` on planted faults. See [Limitations & Where Trace-Only RCA Fails](#limitations--where-trace-only-rca-fails) for concrete blind spots and false-positive modes.
+
+## What Is Built
+
+- **Instrumented Agent Pipeline (`src/llm_obs/telemetry.py`, `agent.py`):** Emits a 4-stage span tree (`agent.run` -> `rag.retrieve`, `tool.execute` [1..N], `llm.call`) using OTel's 32-hex `trace_id` / 16-hex `span_id` identifiers (in-process; no cross-service `traceparent` headers) and a mix of OTel GenAI Semantic Convention keys (`gen_ai.request.model`, `gen_ai.usage.input_tokens`, etc.) plus documented custom pipeline extensions (`rag.*`, `tool.*`, `llm.*`). See the [OTel GenAI SemConv Compliance Matrix](doc/system_design.md#21-opentelemetry-genai-semantic-conventions-compliance-matrix) for exact spec alignment and gaps in the recorded `v0` schema.
+- **3 Planted Silent-200 Production Failures** executed live against `https://router.huggingface.co/v1/chat/completions` (`meta-llama/Llama-3.1-8B-Instruct` and `Qwen/Qwen2.5-72B-Instruct`):
+  - **Failure A — `BAD_RETRIEVAL_STALE_INDEX`:** Queries route to stale namespace `legacy-office-archive-2021` (`index_v0_stale`), yielding `rag.max_similarity = 0.0` and `rag.doc_ids = []` while still returning `HTTP 200 OK`.
+  - **Failure B — `AGENT_TOOL_LOOP`:** A flaky telemetry probe returns an ambiguous non-500 retry payload (`AMBIGUOUS_PROBE_TIMEOUT`), causing 4 repeated `tool.execute` spans with identical canonical `tool.args_hash` before falling back gracefully over `HTTP 200 OK`.
+  - **Failure C — `PROMPT_REGRESSION_TOKEN_BLOAT`:** Prompt template `v2-bloated` injects redundant governance appendices and duplicated context, spiking `gen_ai.usage.input_tokens` `10.52x–10.92x` above the batch median (`281.5` tokens; class mean `3,012.6` vs healthy `272.7`) while returning `HTTP 200 OK`.
+- **Trace-Only Root-Cause Diagnostics Engine (`src/llm_obs/diagnostics.py`):** Reloads only `bench/results/live_otel_traces.jsonl`, computes transductive batch medians for input tokens and cost, evaluates deterministic span detectors, and returns `culprit_span_id`, waterfall path, anomalous attributes, secondary findings, and remediation pointers.
+- **Static-First Editorial Blueprint UI (`ui/` + `src/llm_obs/server.py`):** Bundled with static `./data/results.json`, `./data/traces.json`, and `./architecture.svg` so it runs identically on **AWS CloudFront S3** and local **FastAPI** — featuring an interactive animated SVG distributed trace flow (comparing the deceptive `HTTP 200 OK` monitor against the span tree), an OTel span waterfall workbench with **Linear vs. Compressed-LLM (Log) scale toggle**, hash deep links (`#trace=<id>`), keyboard accessibility, and Light/Dark mode.
 
 ## Architecture
 
 ![LLM Observability architecture showing instrumented agent pipeline, JSONLSpanExporter, TraceTree assembler, TraceDiagnosticsEngine, three silent-200 fault classifiers, and FastAPI Waterfall UI](doc/architecture.svg)
 
 - Editable diagram source: [`doc/architecture.excalidraw`](doc/architecture.excalidraw) (generated by [`doc/make_architecture.py`](doc/make_architecture.py))
-- Detailed design, span schema, Mermaid sequence flow, and sampling tradeoffs: [`doc/system_design.md`](doc/system_design.md)
-- Complete HTTP API & JSONL span schema: [`doc/api.md`](doc/api.md)
+- Deep system design, SemConv compliance matrix, threshold sensitivity, overhead caveats, and tail-sampling mechanics: [`doc/system_design.md`](doc/system_design.md)
+- Complete HTTP API & `v0` JSONL span schema: [`doc/api.md`](doc/api.md)
+- Staff Engineering 2-pass review & remediation ledger: [`doc/fable52_review.md`](doc/fable52_review.md)
 
-## Quickstart
+## Concrete OTel Span Waterfall Walkthroughs (Trace-Only RCA)
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
-
-```bash
-uv sync
-uv run pytest -v                              # 16 offline unit + integration tests (no HF_TOKEN required)
-
-# Launch the Trace Waterfall & Root-Cause Inspector UI on http://127.0.0.1:8000/
-uv run uvicorn llm_obs.server:app --host 127.0.0.1 --port 8000
-
-# Inspect loaded traces, single-trace waterfall + RCA, or run stateless span-only diagnostics
-curl http://127.0.0.1:8000/v1/traces | jq '.total, .baseline_input_tokens_calibrated'
-curl http://127.0.0.1:8000/v1/traces/466db19c07f086e0055ca5018f9e0ec3 | jq '.diagnosis'
-curl http://127.0.0.1:8000/v1/benchmark | jq '.otel_metrics, .baseline_metrics'
-
-# Re-run the 100% live 30-trace benchmark against Hugging Face Inference Router
-HF_TOKEN=hf_... uv run python -m bench.run_live_bench
-```
-
-### Docker
-
-```bash
-docker compose up --build inspector
-```
-
-Docker is not installed on the development machine where this repository was built; `Dockerfile` and `docker-compose.yml` have **not** been built or executed.
-
-## Live 30-Trace Benchmark Results
-
-Every number below is read verbatim from [`bench/results/results.json`](bench/results/results.json) and [`bench/results/live_otel_traces.jsonl`](bench/results/live_otel_traces.jsonl) produced by running `bench/run_live_bench.py` against live upstream models (zero simulated or mocked benchmark data).
-
-- **Recorded:** `2026-12-09T06:35:14Z` (`62.64 s` wall clock, `$0.005291` total live spend)
-- **Execution mode:** 100% live upstream models via Hugging Face Inference Router (`meta-llama/Llama-3.1-8B-Instruct` & `Qwen/Qwen2.5-72B-Instruct`)
-- **Host:** `Darwin-25.6.0-arm64`, Python `3.12.14`, `10` logical CPUs
-- **Workload:** `30` live traced runs (`15` healthy + `5` Failure A + `5` Failure B + `5` Failure C), exporting **`135` W3C OpenTelemetry spans**
-- **Unsupervised Calibration (from exported spans only):** median `gen_ai.usage.input_tokens = 281.5`, median `cost_usd = $0.00009264`
-
-### Baseline HTTP Monitor vs. OTel Trace-Only Diagnostics Engine
-
-| Metric | Baseline (HTTP 200 + Length/Error) | OTel Trace-Only Engine | Measured Delta |
-| --- | ---: | ---: | ---: |
-| **Failure Detection Precision** | `0.000` (0 TP, 0 FP) | **`1.000`** (15 TP, 0 FP) | `+1.000` |
-| **Failure Detection Recall** | `0.000` (0 TP, 15 FN) | **`1.000`** (15 TP, 0 FN) | `+1.000` |
-| **Failure Detection F1** | `0.000` | **`1.000`** | `+1.000` |
-| **Silent-200 Failure Catch Rate** | `0/15` (`0.0%`) | **`15/15` (`100.0%`)** | `+100.0 pp` |
-| **4-Class Root-Cause Attribution Accuracy** | `15/30` (`50.0%`, always predicts `HEALTHY`) | **`30/30` (`100.0%`)** | `+50.0 pp` |
-| **Culprit `span_id` Attribution Accuracy** | `0/30` (`0.0%`, no span tree) | **`30/30` (`100.0%`)** | `+100.0 pp` |
-| **Span-Level OTel Instrumentation Overhead** | `0.0000 ms` | **`0.0928 ms/span`** (`0.3713 ms/trace`) | `0.018%` of ~2.0 s run |
-
-### Per-Scenario Live Telemetry Breakdown
-
-| Scenario | Traces | HTTP 200 | Baseline Caught | OTel Exact RCA | Mean Input Tokens | Mean `rag.max_sim` | Mean `tool.execute` Spans | Mean TTFT (ms) | Mean Cost (USD) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `HEALTHY` | 15 | 15/15 | 0/15 | **15/15** | `272.73` | `0.5558` | `1.0` | `723.73` | `$0.000086` |
-| `BAD_RETRIEVAL_STALE_INDEX` | 5 | 5/5 | 0/5 | **5/5** | `149.40` | `0.0000` | `1.0` | `659.99` | `$0.000053` |
-| `AGENT_TOOL_LOOP` | 5 | 5/5 | 0/5 | **5/5** | `247.00` | `0.4849` | **`4.0`** | `676.78` | `$0.000096` |
-| `PROMPT_REGRESSION_TOKEN_BLOAT` | 5 | 5/5 | 0/5 | **5/5** | **`3012.60`** | `0.4982` | `1.0` | **`944.33`** | **`$0.000652`** |
-
-## Concrete OTel Span Waterfall Walkthrough (Trace-Only RCA)
-
-Below are three actual live traces from [`bench/results/live_otel_traces.jsonl`](bench/results/live_otel_traces.jsonl). All three returned `HTTP 200 OK` with 650–754 characters of fluent text, so the baseline monitor marked all three `HEALTHY`. The diagnostics engine saw **zero response text** and isolated each root cause from spans alone.
+Below are three actual live traces from [`bench/results/live_otel_traces.jsonl`](bench/results/live_otel_traces.jsonl). All three returned `HTTP 200 OK` with 656–754 characters of fluent text, so the naive HTTP monitor marked all three `HEALTHY`. The diagnostics engine saw **zero response prose** and localized each culprit `span_id` strictly from exported spans.
 
 ### 1. Failure A — `BAD_RETRIEVAL_STALE_INDEX` (`fault-a-retrieval-01`)
 
@@ -97,7 +43,7 @@ Below are three actual live traces from [`bench/results/live_otel_traces.jsonl`]
 0.76 ms   └─ [llm.call    ] 2310.21 ms  span=196b2df5aa3424c0  in_tok=157  out_tok=156  ttft=724.1 ms
 ```
 
-**Why spans caught it:** `rag.max_similarity=0.0 < 0.35`, `rag.doc_ids=[]`, and `rag.index_version="index_v0_stale"` immediately implicate `rag.retrieve` without reading a single token of the hallucinated answer.
+**Why spans localize it:** `rag.max_similarity=0.0 < 0.35`, `rag.doc_ids=[]`, and `rag.index_version="index_v0_stale"` pinpoint `rag.retrieve` (`89d062c635915b01`) even though `rag.retrieve` lasted only `0.14 ms` inside a `2,312.61 ms` request.
 
 ### 2. Failure B — `AGENT_TOOL_LOOP` (`fault-b-tool-loop-01`)
 
@@ -114,7 +60,7 @@ Below are three actual live traces from [`bench/results/live_otel_traces.jsonl`]
 62.50 ms   └─ [llm.call    ] 1980.80 ms  span=633cbbfd56019e3e  in_tok=191  out_tok=148  ttft=705.0 ms
 ```
 
-**Why spans caught it:** Four sibling `tool.execute` spans share the identical canonical `tool.args_hash="603c48502fdf09be"` (`repeat_count=4 >= 3`), burning `55.18 ms` of tool latency with `AMBIGUOUS_PROBE_TIMEOUT` before falling back gracefully.
+**Why spans localize it:** Four sibling `tool.execute` spans share the identical canonical `tool.args_hash="603c48502fdf09be"` (`repeat_count=4 >= 3`), burning `55.18 ms` of tool latency with `AMBIGUOUS_PROBE_TIMEOUT` before falling back to partial context.
 
 ### 3. Failure C — `PROMPT_REGRESSION_TOKEN_BLOAT` (`fault-c-prompt-bloat-01`)
 
@@ -128,36 +74,150 @@ Below are three actual live traces from [`bench/results/live_otel_traces.jsonl`]
 1.23 ms   └─ [llm.call    ] 1694.66 ms  span=0ba457c308869186  << CULPRIT: gen_ai.usage.input_tokens=2978 (10.58x baseline 281.5), llm.prompt_version="v2-bloated", cost=$0.000161, ttft=1167.9 ms
 ```
 
-**Why spans caught it:** `gen_ai.usage.input_tokens=2978` is **10.58x** the unsupervised median (`281.5` tokens), paired with `llm.prompt_version="v2-bloated"` and elevated TTFT (`1167.87 ms`).
+**Why spans localize it:** `gen_ai.usage.input_tokens=2978` is **10.58x** the batch median (`281.5` tokens), paired with `llm.prompt_version="v2-bloated"` and elevated TTFT (`1167.87 ms`). Notably, its cost (`$0.000161` on Groq) is only `1.74x` the pooled median (`$0.00009264`) and *cheaper* than a healthy Qwen-72B call (`$0.000183`) — demonstrating why token counts and per-model cost stratification matter more than a pooled USD threshold.
+
+## Live 30-Trace Benchmark Results
+
+Every number below is read verbatim from [`bench/results/results.json`](bench/results/results.json) and [`bench/results/live_otel_traces.jsonl`](bench/results/live_otel_traces.jsonl) produced by `bench/run_live_bench.py` against live upstream models (zero mocked benchmark data).
+
+- **Recorded:** `2026-12-09T06:35:14Z` (`62.64 s` wall clock, `$0.005291` total live spend)
+- **Execution mode:** 100% live upstream models via Hugging Face Inference Router (`meta-llama/Llama-3.1-8B-Instruct` [19 runs] & `Qwen/Qwen2.5-72B-Instruct` [11 runs])
+- **Host:** `Darwin-25.6.0-arm64`, Python `3.12.14`, `10` logical CPUs
+- **Workload:** `30` live traced runs (`15` healthy + `5` Failure A + `5` Failure B + `5` Failure C), exporting **`135` spans** (`120,926` bytes total = **`895.7 B/span`** in `v0` JSONL)
+- **Transductive Batch Calibration (unlabeled spans):** median `gen_ai.usage.input_tokens = 281.5`, pooled median `cost_usd = $0.00009264`
+
+### Naive HTTP Floor vs. OTel Trace-Only Diagnostics Engine
+
+> **Baseline framing:** The HTTP 200 + response-length monitor is a **deliberately naive floor** representing legacy web-API alerting. Three standard Prometheus metrics (an empty-retrieval counter, a token histogram keyed by `prompt_version`, and a tool-steps histogram) would also flag all 15 planted failures at aggregate level; distributed traces add **per-request span localization and cross-stage correlation**.
+
+| Metric | Naive HTTP Floor (Status + Length) | OTel Trace-Only Engine | Notes |
+| --- | ---: | ---: | --- |
+| **Planted Silent-200 Catch Rate** | `0/15` (`0.0%`) | **`15/15` (`100.0%`)** | Deterministic recovery on planted faults |
+| **Culprit `span_id` Accuracy (Failures Only)** | `0/15` (`0.0%`) | **`15/15` (`100.0%`)** | Separate from `15/15` healthy `null == null` (`30/30` total) |
+| **4-Class Attribution Accuracy** | `15/30` (`50.0%`, always `HEALTHY`) | **`30/30` (`100.0%`)** | Primary class follows rule order (retrieval -> tool -> bloat) |
+| **Failure Detection Precision / Recall / F1** | `0.000` / `0.000` / `0.000` | **`1.000` / `1.000` / `1.000`** | `15 TP, 0 FP, 0 FN` across wide planted gaps |
+| **Per-Span Sync JSONL Overhead** | `0.0000 ms` | **`0.0928 ms/span` (`92.8 µs`)** | `0.0046%` of `2,022.4 ms` healthy request; `~10,776 spans/s/core` |
+| **Per-Trace Sync JSONL Overhead (4 spans)** | `0.0000 ms` | **`0.3713 ms/trace` (`371.3 µs`)** | **`0.0184%`** of `2,022.4 ms` healthy request (local single-thread bench) |
+
+### Per-Scenario Live Telemetry Breakdown
+
+| Scenario | Traces | HTTP 200 | Naive Floor | OTel Exact RCA | Mean Input Tokens | Mean `rag.max_sim` | Mean `tool.execute` Spans | Mean TTFT (ms) | Mean Cost (USD) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `HEALTHY` | 15 | 15/15 | 0/15 | **15/15** | `272.73` | `0.5558` | `1.0` | `723.73` | `$0.000086` |
+| `BAD_RETRIEVAL_STALE_INDEX` | 5 | 5/5 | 0/5 | **5/5** | `149.40` | `0.0000` | `1.0` | `659.99` | `$0.000053` |
+| `AGENT_TOOL_LOOP` | 5 | 5/5 | 0/5 | **5/5** | `247.00` | `0.4849` | **`4.0`** | `676.78` | `$0.000096` |
+| `PROMPT_REGRESSION_TOKEN_BLOAT` | 5 | 5/5 | 0/5 | **5/5** | **`3012.60`** | `0.4982` | `1.0` | **`944.33`** | **`$0.000652`** |
+
+### Per-Model & Per-Provider Cost Reality (Why Pooled Cost Medians Mislead)
+
+Computed directly from [`bench/results/results.json`](bench/results/results.json):
+
+| Model | Subset | Traces | Median Input Tokens | Median Cost (USD) | Min – Max Cost (USD) | Takeaway |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `meta-llama/Llama-3.1-8B-Instruct` | Non-bloat | 16 | `199.0` | `$0.000070` | `$0.000009 – $0.000114` | **~12x provider spread** across non-bloat runs (DeepInfra `$0.000009–$0.000014`, CoreWeave `$0.000066–$0.000114`, Bedrock `$0.000077–$0.000097`) |
+| `meta-llama/Llama-3.1-8B-Instruct` | Bloated (`v2`) | 3 | `2,978.0` | `$0.000161` | `$0.000161 – $0.000711` | Groq bloated call (`$0.000161`) is cheaper than healthy Qwen-72B (`$0.000183`) |
+| `Qwen/Qwen2.5-72B-Instruct` | Non-bloat | 9 | `289.0` | `$0.000137` | `$0.000088 – $0.000183` | `1.48x` above pooled median `$0.00009264` even when healthy |
+| `Qwen/Qwen2.5-72B-Instruct` | Bloated (`v2`) | 2 | `3,025.0` | `$0.001113` | `$0.001098 – $0.001128` | `8.12x` within-model cost jump vs Qwen non-bloat median |
+
+### Empirical Threshold Sensitivity (Computed from `live_otel_traces.jsonl`)
+
+| Detector | Configured Threshold | Observed Negative / Healthy Band | Observed Positive / Fault Band | Identical-Score Threshold Window |
+| --- | --- | --- | --- | --- |
+| **Stale Retrieval (`rag.max_similarity`)** | `< 0.35` | `0.3901 – 0.7140` (healthy min `0.4444`; lowest non-zero `0.3901`) | `0.0000` (all 5 Failure A runs) | `(0.0000, 0.3901)` — raising to `0.41` triggers **3 false positives** (`0.3901`, `0.4014`, `0.4091`) |
+| **Tool Loop (`tool.args_hash` repeats)** | `>= 3` | `1` repeat (25 traces) | `4` repeats (5 Failure B runs) | `{2, 3, 4}` all produce identical `15/15` on this dataset |
+| **Prompt Bloat (`input_tokens / 281.5`)** | `>= 3.0x` | `134 – 391` tokens (`0.48x – 1.39x`) | `2,962 – 3,073` tokens (`10.52x – 10.92x`) | `(1.39x, 10.52x]` all produce identical `15/15` on this dataset |
+
+## Limitations & Where Trace-Only RCA Fails
+
+Span-attribute diagnostics are fast and avoid logging model outputs, but they are **not a substitute for semantic evaluation or per-model baselining**. Concrete failure modes of this engine in production:
+
+1. **False Negatives (Trace-Only Blind Spots):**
+   - **High-similarity outdated or poisoned documents:** A superseded runbook can score `rag.max_similarity = 0.71` and pass every span invariant; similarity measures lexical/topical proximity, not factual freshness.
+   - **Faithful-retrieval hallucinations:** If the LLM ignores retrieved chunks and fabricates a command, span attributes look identical to a healthy trace. Catching this requires an async groundedness/citation evaluator attached back to the trace.
+   - **Context truncation & silent cutoffs:** The `v0` recorded schema omits `gen_ai.response.finish_reasons` (`length`) and `gen_ai.request.max_tokens`, so truncated responses look healthy.
+   - **Prompt injection & semantic tool loops:** A 40-token prompt injection inside a retrieved chunk will not trip a `3x` token threshold; an agent mutating tool arguments (`limit=10`, `limit=11`, or adding timestamps) changes `tool.args_hash` every step and evades exact-hash loop detection.
+   - **Multi-call cumulative bloat & fail-open missing telemetry:** A planner/executor loop can burn 10x tokens across 5 calls of `2x` each without tripping a per-span `3x` rule; streaming aborts that omit usage chunks default `input_tokens=0` and fail open as `HEALTHY`.
+2. **False Positives:**
+   - **Legitimate polling / idempotent retries:** Polling `get_job_status(job_id)` 5 times with identical args or retrying after a transient `503` triggers `AGENT_TOOL_LOOP`.
+   - **Valid long inputs & valid abstention:** Pasting a 4k-token stack trace or running turn 8 of a conversation trips `PROMPT_REGRESSION_TOKEN_BLOAT`; an out-of-scope query returning `doc_ids=[]` and a correct refusal trips `BAD_RETRIEVAL_STALE_INDEX`.
+   - **Canary rollout absorption (>50% traffic):** Because the batch median has a 50% breakdown point, once a regressed prompt crosses 50% traffic in a rolling window, the regression becomes the new baseline and healthy traces look anomalously cheap.
+3. **OTel Spec, PII, & Overhead Caveats:**
+   - **Schema drift (`v0` vs. OTel GenAI SemConv):** Only 6 of ~35 emitted attribute keys match current OTel GenAI SemConv (`gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.agent.name`, `http.response.status_code`). `gen_ai.operation.name` is missing in `v0`, `gen_ai.system` is deprecated in favor of `gen_ai.provider.name`, `gen_ai.usage.cost_usd` sits in the reserved `gen_ai.*` namespace, and `rag.query` stores raw user query text (a PII/cardinality hazard that should be hashed or opted-in for production). Full mapping in [`doc/system_design.md`](doc/system_design.md#21-opentelemetry-genai-semantic-conventions-compliance-matrix).
+   - **Single-process IDs & private JSONL format:** The benchmark runs in one process without cross-service W3C `traceparent` HTTP header injection/extraction, and exports a custom Pydantic JSONL format rather than OTLP JSON/Protobuf.
+   - **Synchronous exporter overhead:** `JSONLSpanExporter` reopens the output file under a threading lock per span synchronously on the request thread (`92.8 µs/span` single-threaded local bench without p50/p99 repeats or GC isolation). Production services require `BatchSpanProcessor(OTLPSpanExporter)` with bounded-queue drop telemetry.
+
+## Quickstart & Static Hosting
+
+Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+.
+
+```bash
+uv sync
+uv run pytest -v                              # 17 offline unit + integration tests (no HF_TOKEN required)
+
+# Launch the Editorial Blueprint Trace Waterfall & Animated Flow UI on http://127.0.0.1:8000/
+uv run uvicorn llm_obs.server:app --host 127.0.0.1 --port 8000
+
+# Or preview the static CloudFront bundle directly (zero Python backend required!)
+python3 -m http.server 8080 --directory ui
+
+# Inspect loaded traces, single-trace waterfall + RCA, or run stateless span-only diagnostics
+curl http://127.0.0.1:8000/v1/traces | jq '.total, .baseline_input_tokens_calibrated'
+curl http://127.0.0.1:8000/v1/traces/466db19c07f086e0055ca5018f9e0ec3 | jq '.diagnosis'
+curl http://127.0.0.1:8000/v1/benchmark | jq '.otel_metrics, .baseline_metrics'
+
+# Re-run the 100% live 30-trace benchmark against Hugging Face Inference Router
+HF_TOKEN=hf_... uv run python -m bench.run_live_bench
+```
+
+### AWS CloudFront + S3 Static Hosting Notes
+
+`ui/` is fully self-contained (`index.html`, `styles.css`, `app.js`, `architecture.svg`, `data/results.json`, `data/traces.json`) using relative `./` paths with zero backend requirement:
+- **Origin:** Private S3 bucket fronted by CloudFront Origin Access Control (OAC); set Default Root Object to `index.html`.
+- **Caching headers:** `Cache-Control: no-cache, max-age=0` on `index.html`, and short TTL / revalidation (`Cache-Control: public, max-age=300, must-revalidate`) on unhashed `styles.css`, `app.js`, and `data/*.json` (or append content hashes to filenames before setting `immutable` long-TTL headers, and invalidate CloudFront on deploy).
+- **Deep links:** Any trace can be linked directly via `#trace=<trace_id>` (e.g., `#trace=466db19c07f086e0055ca5018f9e0ec3` for Failure A).
+
+### Docker
+
+```bash
+docker compose up --build inspector
+```
+
+Docker is not installed on the development machine where this repository was built; `Dockerfile` and `docker-compose.yml` have **not** been built or executed.
 
 ## Repository Layout
 
 ```text
 llm-observability-otel/
 ├── src/llm_obs/
-│   ├── telemetry.py         # opentelemetry-sdk runtime, GenAI attrs, JSONLSpanExporter, TraceTree, overhead bench
+│   ├── telemetry.py         # opentelemetry-sdk runtime, SpanRecord, JSONLSpanExporter, TraceTree, overhead bench
 │   ├── retriever.py         # TF-IDF cosine retriever (index_v3_prod vs stale index_v0_stale)
 │   ├── tools.py             # SRE tools with SHA-256 tool.args_hash & ambiguous retry fault injection
 │   ├── prompts.py           # v1-concise vs v2-bloated prompt template registry
 │   ├── llm_client.py        # Live streaming HF Router client (real TTFT + usage + cost) + offline test client
-│   ├── agent.py             # ObservedRAGAgent emitting hierarchical W3C spans
+│   ├── agent.py             # ObservedRAGAgent emitting hierarchical spans
 │   ├── diagnostics.py       # Trace-Only Root-Cause Diagnostics Engine (reads ONLY SpanRecord[])
-│   ├── baseline.py          # Naive HTTP status + response-length/error monitor
-│   └── server.py            # FastAPI app serving Waterfall UI + /v1/traces + /v1/diagnose + /v1/agent/run
-├── ui/                      # Zero-build Trace Waterfall & Root-Cause Inspector (index.html, app.js, styles.css)
+│   ├── baseline.py          # Deliberately naive HTTP status + response-length/error floor
+│   └── server.py            # FastAPI app serving Editorial Blueprint UI + /v1/traces + /v1/diagnose + /v1/agent/run
+├── ui/                      # CloudFront-ready Editorial Blueprint UI (relative ./ paths, zero build step)
+│   ├── index.html           # Animated SVG Trace Flow + Span Waterfall Workbench + 30-Trace Eval + Trade-Offs
+│   ├── styles.css           # Light-first Warm Paper (#FAF7F2) + Deep Teal (#0E7490) + Dark Mode toggle
+│   ├── app.js               # Static-first bundle loader (./data/*.json), XSS-safe esc(), log/linear waterfall
+│   ├── architecture.svg     # Bundled Excalidraw architecture SVG
+│   └── data/                # Static JSON bundles (results.json, traces.json) dumped from live benchmark
 ├── bench/
 │   ├── gen_dataset.py       # Deterministic 30-query SRE dataset generator
 │   ├── dataset_30.json      # Generated 30-case benchmark suite
 │   ├── run_live_bench.py    # 100% live HF Router benchmark harness
 │   └── results/
-│       ├── live_otel_traces.jsonl  # 135 real exported W3C OTel spans across 30 live runs
+│       ├── live_otel_traces.jsonl  # 135 real exported spans across 30 live runs (v0 schema, 120,926 bytes)
 │       └── results.json            # Full benchmark metrics & per-trace RCA ledger
 ├── tests/
 │   ├── unit/                # Telemetry, retriever/tools/SSE client, diagnostics engine unit tests
 │   └── integration/         # Full 30-trace offline JSONL pipeline & FastAPI TestClient suite
 ├── doc/
-│   ├── system_design.md     # Architecture, GenAI conventions, Mermaid sequence, tail-sampling notes
+│   ├── system_design.md     # Architecture, SemConv matrix, failure modes, overhead & tail-sampling design
 │   ├── api.md               # Complete HTTP API & JSONL span schema specification
+│   ├── fable52_review.md    # 2-pass Claude Fable 5.2 Staff Hiring Manager review & action ledger
 │   ├── excal.py             # Excalidraw layout helper
 │   ├── make_architecture.py # Deterministic architecture diagram generator
 │   ├── architecture.excalidraw

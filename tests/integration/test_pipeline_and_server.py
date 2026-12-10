@@ -126,7 +126,12 @@ def test_committed_live_traces_and_ui_routes() -> None:
 
     assert client.get("/health").json()["traces_loaded"] == 30
     assert client.get("/architecture.svg").status_code == 200
+    assert client.get("/architecture.excalidraw").status_code == 200
     assert client.get("/static/app.js").status_code == 200
+    assert client.get("/styles.css").status_code == 200
+    assert client.get("/app.js").status_code == 200
+    assert client.get("/data/results.json").json()["otel_metrics"]["f1"] == 1.0
+    assert client.get("/data/traces.json").json()["total"] == 30
     assert client.get("/v1/benchmark").json()["otel_metrics"]["f1"] == 1.0
 
     listed = client.get("/v1/traces").json()

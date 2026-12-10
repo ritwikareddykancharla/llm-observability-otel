@@ -245,8 +245,34 @@ def create_app(
             raise HTTPException(status_code=404, detail="Architecture SVG not found.")
         return FileResponse(resolved_arch_svg, media_type="image/svg+xml")
 
+    @app.get("/architecture.excalidraw")
+    def get_architecture_excalidraw() -> FileResponse:
+        excal_path = resolved_arch_svg.with_suffix(".excalidraw")
+        if not excal_path.exists():
+            excal_path = resolved_ui_dir / "architecture.excalidraw"
+        if not excal_path.exists():
+            raise HTTPException(status_code=404, detail="Architecture Excalidraw file not found.")
+        return FileResponse(excal_path, media_type="application/json")
+
     if resolved_ui_dir.exists():
         app.mount("/static", StaticFiles(directory=str(resolved_ui_dir)), name="static")
+        ui_data_dir = resolved_ui_dir / "data"
+        if ui_data_dir.exists():
+            app.mount("/data", StaticFiles(directory=str(ui_data_dir)), name="ui-data")
+
+        @app.get("/styles.css")
+        def get_root_styles() -> FileResponse:
+            css_file = resolved_ui_dir / "styles.css"
+            if not css_file.exists():
+                raise HTTPException(status_code=404, detail="styles.css not found.")
+            return FileResponse(css_file, media_type="text/css")
+
+        @app.get("/app.js")
+        def get_root_app_js() -> FileResponse:
+            js_file = resolved_ui_dir / "app.js"
+            if not js_file.exists():
+                raise HTTPException(status_code=404, detail="app.js not found.")
+            return FileResponse(js_file, media_type="application/javascript")
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:

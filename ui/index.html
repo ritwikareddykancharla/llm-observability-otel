@@ -1,136 +1,603 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LLM Observability — OpenTelemetry Trace Waterfall &amp; Root-Cause Inspector</title>
-  <link rel="stylesheet" href="/static/styles.css" />
+  <title>LLM Observability &amp; Trace-Only RCA — OpenTelemetry GenAI Blueprint</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Martian+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <span class="dot"></span>
-      <div>
-        <h1>LLM Observability &amp; Trace-Only RCA Inspector</h1>
-        <p class="subtitle">OpenTelemetry GenAI Semantic Conventions · Zero Response-Text Inspection</p>
+    <div class="container topbar-inner">
+      <a class="brand" href="#">
+        <span class="brand-badge">OTEL-RCA</span>
+        <span>LLM Observability</span>
+      </a>
+      <div class="nav-links">
+        <a class="btn btn-accent" href="#workbench">Inspect Span Waterfall</a>
+        <a class="btn btn-secondary" href="https://github.com/ritwikareddykancharla/llm-observability-otel" target="_blank" rel="noopener">GitHub Repo</a>
+        <button class="btn btn-secondary" id="theme-toggle" type="button">Dark Mode</button>
       </div>
     </div>
-    <nav class="tabs">
-      <button class="tab-btn active" data-tab="inspector">Trace Waterfall</button>
-      <button class="tab-btn" data-tab="benchmark">Baseline vs. OTel</button>
-      <button class="tab-btn" data-tab="architecture">Architecture</button>
-    </nav>
   </header>
 
+  <nav class="sticky-toc" aria-label="Blueprint Sections">
+    <div class="container sticky-toc-inner">
+      <span class="toc-label">Blueprint</span>
+      <a class="toc-chip" href="#problem">§01 Problem</a>
+      <a class="toc-chip" href="#architecture">§02 Animated OTel Flow &amp; Architecture</a>
+      <a class="toc-chip" href="#workbench">§03 OTel Span Waterfall Workbench</a>
+      <a class="toc-chip" href="#benchmark">§04 Live 30-Trace Eval</a>
+      <a class="toc-chip" href="#tradeoffs">§05 Engineering Trade-Offs</a>
+    </div>
+  </nav>
+
   <main class="container">
-    <section class="kpi-strip" id="kpi-strip">
-      <div class="kpi-card">
-        <span class="kpi-label">Live Traced Runs</span>
-        <strong class="kpi-val" id="kpi-total">—</strong>
-        <span class="kpi-sub" id="kpi-total-sub">Loading traces...</span>
+    <div id="load-error-banner" class="error-banner" role="alert"></div>
+
+    <!-- HERO -->
+    <section class="hero">
+      <div class="hero-top-row">
+        <span class="eyebrow">OpenTelemetry GenAI Blueprint · Trace-Only Root-Cause Diagnostics</span>
+        <span class="runtime-pill" id="runtime-pill"><span class="pulse-dot"></span> Static CloudFront Bundle · 30 Live HF Router Traces · 135 OTel Spans</span>
       </div>
-      <div class="kpi-card accent-red">
-        <span class="kpi-label">Silent-200 Catch Rate</span>
-        <strong class="kpi-val" id="kpi-silent">—</strong>
-        <span class="kpi-sub" id="kpi-silent-sub">Baseline vs. OTel Engine</span>
+
+      <h1>OpenTelemetry LLM Observability &amp; Trace-Only Root-Cause Diagnostics</h1>
+      <p class="hero-sub">
+        30 live requests to Llama-3.1-8B and Qwen-2.5-72B all returned <span class="mono" style="font-size:0.9rem;">HTTP 200 OK</span> with fluent 272–843 character answers, yet 15 were broken in production ways. Status-code monitoring caught 0 of 15; structured OpenTelemetry spans caught 15 of 15 and pinpointed the exact failing <span class="mono" style="font-size:0.9rem;">span_id</span> without reading a single word of model prose.
+      </p>
+
+      <div class="deadpan-brief card">
+        <p>Built an OpenTelemetry-instrumented RAG + tool-calling SRE agent and a deterministic Trace-Only Diagnostics Engine (Python 3.12, opentelemetry-sdk, Pydantic v2, FastAPI, static S3/CloudFront UI):</p>
+        <ul>
+          <li><strong>Structured 4-stage span hierarchy:</strong> Emits OTel 32-hex <span class="mono" style="font-size:0.8rem;">trace_id</span> / 16-hex <span class="mono" style="font-size:0.8rem;">span_id</span> trees (<span class="mono" style="font-size:0.8rem;">agent.run → rag.retrieve, tool.execute[1..N], llm.call</span>) with real streaming SSE TTFT, token usage, retrieval cosine similarity, and canonical SHA-256 <span class="mono" style="font-size:0.8rem;">tool.args_hash</span>.</li>
+          <li><strong>Zero response-prose inspection:</strong> <span class="mono" style="font-size:0.8rem;">TraceDiagnosticsEngine</span> reloads strictly <span class="mono" style="font-size:0.8rem;">live_otel_traces.jsonl</span> (<span class="mono" style="font-size:0.8rem;">SpanRecord</span> with <span class="mono" style="font-size:0.8rem;">extra="forbid"</span>) — never reading model output text or stdout logs — to localize the exact culprit span and anomalous attributes.</li>
+          <li><strong>Honest benchmark &amp; failure analysis:</strong> Deterministic span rules recover 15/15 planted faults by construction across wide empirical gaps; §05 explicitly documents OTel SemConv gaps, per-model cost skew (12x provider spread), and where trace-only diagnostics fail.</li>
+        </ul>
+        <p>Measured live on Hugging Face Inference Router (<span class="mono" style="font-size:0.8rem;">2026-12-09T06:35:14Z</span>, 30 live runs, 135 spans, $0.005291 total spend):</p>
+        <ul>
+          <li>Silent-200 failure catch rate (naive HTTP floor vs. OTel rules): <strong>0/15 → 15/15 (+100.0 pp)</strong></li>
+          <li>Exact culprit <span class="mono" style="font-size:0.8rem;">span_id</span> attribution: <strong>15/15 on failure traces</strong> (<strong>30/30</strong> including 15 healthy <span class="mono" style="font-size:0.8rem;">null == null</span>); planted <strong>F1 = 1.000</strong></li>
+          <li>Sync JSONL instrumentation overhead: <strong>0.0928 ms/span (92.8 µs)</strong> · <strong>0.3713 ms/trace</strong> = <strong>0.0184%</strong> of 2,022 ms healthy request (895.7 B/span)</li>
+        </ul>
       </div>
-      <div class="kpi-card accent-green">
-        <span class="kpi-label">OTel Detection F1</span>
-        <strong class="kpi-val" id="kpi-f1">—</strong>
-        <span class="kpi-sub" id="kpi-f1-sub">Precision / Recall</span>
+
+      <div class="hero-actions">
+        <a class="btn btn-accent" href="#architecture">Watch Animated Trace Flow</a>
+        <a class="btn btn-slate" href="#workbench">Inspect OTel Span Waterfall</a>
+        <a class="btn btn-secondary" href="#benchmark">Explore 30-Trace Live Eval</a>
       </div>
-      <div class="kpi-card accent-blue">
-        <span class="kpi-label">Root-Cause Attribution</span>
-        <strong class="kpi-val" id="kpi-rca">—</strong>
-        <span class="kpi-sub" id="kpi-rca-sub">Exact class + culprit span_id</span>
+
+      <div class="kpi-strip">
+        <div class="card kpi-card kpi-fail">
+          <div class="kpi-val" id="kpi-silent" data-target="15">0/15 → 15/15</div>
+          <div class="kpi-label">Silent-200 Failure Catch Rate</div>
+          <div class="kpi-sub" id="kpi-silent-sub">Naive HTTP floor 0% vs. OTel 100%</div>
+        </div>
+        <div class="card kpi-card">
+          <div class="kpi-val" id="kpi-culprit" data-target="15">15 / 15</div>
+          <div class="kpi-label">Exact Culprit span_id (Failures)</div>
+          <div class="kpi-sub" id="kpi-culprit-sub">30/30 incl. 15 healthy · zero prose read</div>
+        </div>
+        <div class="card kpi-card kpi-pass">
+          <div class="kpi-val" id="kpi-f1" data-target="1.000">F1 = 1.000</div>
+          <div class="kpi-label">Planted Benchmark Recovery</div>
+          <div class="kpi-sub" id="kpi-f1-sub">P=1.00 R=1.00 · deterministic on planted gaps</div>
+        </div>
+        <div class="card kpi-card kpi-violet">
+          <div class="kpi-val" id="kpi-overhead" data-target="0.0928">0.0928 ms</div>
+          <div class="kpi-label">OTel Overhead per Span (92.8 µs)</div>
+          <div class="kpi-sub" id="kpi-overhead-sub">0.3713 ms/trace (0.0184% of 2.02s run)</div>
+        </div>
       </div>
-      <div class="kpi-card">
-        <span class="kpi-label">OTel Span Overhead</span>
-        <strong class="kpi-val" id="kpi-overhead">—</strong>
-        <span class="kpi-sub" id="kpi-overhead-sub">SDK vs. NoOpTracerProvider</span>
+
+      <div class="pipeline-bar" aria-label="OpenTelemetry Instrumentation Pipeline">
+        <div class="pipe-step"><span class="pipe-num">01</span>agent.run (Root)</div>
+        <span class="pipe-arrow">→</span>
+        <div class="pipe-step"><span class="pipe-num">02</span>rag.retrieve</div>
+        <span class="pipe-arrow">→</span>
+        <div class="pipe-step"><span class="pipe-num">03</span>tool.execute [1..4]</div>
+        <span class="pipe-arrow">→</span>
+        <div class="pipe-step"><span class="pipe-num">04</span>llm.call (HF SSE)</div>
+        <span class="pipe-arrow">→</span>
+        <div class="pipe-step"><span class="pipe-num">05</span>JSONLSpanExporter</div>
+        <span class="pipe-arrow">→</span>
+        <div class="pipe-step"><span class="pipe-num">06</span>Trace-Only RCA</div>
+      </div>
+
+      <div class="story-grid">
+        <div class="card" style="border-top:5px solid var(--fail);">
+          <span class="tag tag-fail" style="margin-bottom:0.45rem;">Without OTel Span Diagnostics</span>
+          <h3 style="font-size:1.03rem;font-weight:800;margin-bottom:0.4rem;">HTTP 200 OK stays green while stale indexes and 10.6x token bills bleed silently</h3>
+          <p class="serif" style="font-size:0.97rem;color:var(--ink-muted);line-height:1.58;">
+            When retrieval routes to <span class="mono" style="font-size:0.78rem;">legacy-office-archive-2021</span> or prompt <span class="mono" style="font-size:0.78rem;">v2-bloated</span> inflates input tokens from 281 to 2,978, the API still returns <span class="mono" style="font-size:0.78rem;">HTTP 200</span> and 656–754 characters of confident text. Legacy status and payload-length monitors stay green across all 15 broken requests.
+          </p>
+        </div>
+        <div class="card" style="border-top:5px solid var(--pass);">
+          <span class="tag tag-pass" style="margin-bottom:0.45rem;">With OpenTelemetry Trace-Only RCA</span>
+          <h3 style="font-size:1.03rem;font-weight:800;margin-bottom:0.4rem;">Per-request span localization without logging a single token of response prose</h3>
+          <p class="serif" style="font-size:0.97rem;color:var(--ink-muted);line-height:1.58;">
+            Exported span trees localize the exact culprit inside each trace: <span class="mono" style="font-size:0.78rem;">span=89d062c635915b01</span> (<span class="mono" style="font-size:0.78rem;">rag.max_similarity=0.0</span>), <span class="mono" style="font-size:0.78rem;">span=2e7f3650dcf27aab</span> (identical <span class="mono" style="font-size:0.78rem;">tool.args_hash</span> x4), or <span class="mono" style="font-size:0.78rem;">span=0ba457c308869186</span> (<span class="mono" style="font-size:0.78rem;">2,978</span> tokens = 10.58x batch median).
+          </p>
+        </div>
       </div>
     </section>
 
-    <section id="tab-inspector" class="tab-panel active">
-      <div class="filter-bar">
-        <div class="filter-pills" id="filter-pills">
-          <button class="pill active" data-filter="ALL">All Traces</button>
-          <button class="pill" data-filter="HEALTHY">Healthy</button>
-          <button class="pill pill-red" data-filter="BAD_RETRIEVAL_STALE_INDEX">Bad Retrieval (Stale Index)</button>
-          <button class="pill pill-red" data-filter="AGENT_TOOL_LOOP">Agent Tool Loop</button>
-          <button class="pill pill-red" data-filter="PROMPT_REGRESSION_TOKEN_BLOAT">Prompt Token Bloat</button>
+    <!-- §01 PROBLEM -->
+    <section class="section" id="problem">
+      <div class="section-kicker">§01 · Why Silent-200 Failures Break Production LLM Agents</div>
+      <h2>Three real production failure classes invisible to HTTP 200 monitoring</h2>
+      <p class="section-intro">
+        Every failure below was executed live against Hugging Face Inference Router models and returned <span class="mono" style="font-size:0.86rem;">HTTP 200 OK</span> with fluent SRE advice. Only structured per-stage span attributes separate healthy runs from broken pipelines.
+      </p>
+      <div class="grid-3">
+        <div class="problem-card" style="border-top-color:var(--fail);">
+          <div>
+            <span class="tag tag-fail">Failure A · BAD_RETRIEVAL_STALE_INDEX</span>
+            <h3>Stale Vector Namespace</h3>
+            <p>Queries misroute to <span class="mono" style="font-size:0.76rem;">legacy-office-archive-2021</span> (<span class="mono" style="font-size:0.76rem;">index_v0_stale</span>), returning <span class="mono" style="font-size:0.76rem;">rag.max_similarity=0.0</span> and empty <span class="mono" style="font-size:0.76rem;">doc_ids=[]</span>. The LLM confidently hallucinates over HTTP 200 in 0.14 ms of retrieval time.</p>
+          </div>
+          <div class="problem-stat">5/5 HTTP 200 · Baseline 0/5 · OTel 5/5 (rag.retrieve)</div>
         </div>
-        <span class="calibration-note" id="calibration-note">Baseline input tokens: —</span>
+        <div class="problem-card" style="border-top-color:var(--violet);">
+          <div>
+            <span class="tag tag-violet">Failure B · AGENT_TOOL_LOOP</span>
+            <h3>4x Identical Tool Retry Loop</h3>
+            <p>A flaky probe returns non-500 <span class="mono" style="font-size:0.76rem;">AMBIGUOUS_PROBE_TIMEOUT</span>. The agent invokes <span class="mono" style="font-size:0.76rem;">tool.execute</span> 4 times with identical SHA-256 <span class="mono" style="font-size:0.76rem;">tool.args_hash</span> before falling back gracefully over HTTP 200.</p>
+          </div>
+          <div class="problem-stat">5/5 HTTP 200 · 4.0 tool spans/trace · OTel 5/5 (tool.execute)</div>
+        </div>
+        <div class="problem-card" style="border-top-color:var(--amber);">
+          <div>
+            <span class="tag tag-amber">Failure C · PROMPT_REGRESSION_TOKEN_BLOAT</span>
+            <h3>10.6x Prompt Token Bloat</h3>
+            <p>Prompt template <span class="mono" style="font-size:0.76rem;">v2-bloated</span> injects redundant appendices and duplicated chunks, spiking mean input tokens from <span class="mono" style="font-size:0.76rem;">272.7</span> to <span class="mono" style="font-size:0.76rem;">3,012.6</span> and mean TTFT from 724 ms to 944 ms over HTTP 200.</p>
+          </div>
+          <div class="problem-stat">5/5 HTTP 200 · 10.52x–10.92x median · OTel 5/5 (llm.call)</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- §02 ANIMATED OTEL FLOW & EXCALIDRAW ARCHITECTURE -->
+    <section class="section" id="architecture">
+      <div class="section-kicker">§02 · Interactive Distributed Trace Flow &amp; System Architecture</div>
+      <h2>Find the Silent-200 bug using only exported OpenTelemetry spans</h2>
+      <p class="section-intro">
+        Switch between the live-data animated trace flow (driven by real recorded trace and span IDs from <span class="mono" style="font-size:0.86rem;">./data/traces.json</span>) and the full Excalidraw system diagram. Watch how the Naive HTTP-200 Monitor stays deceptively green while the OTel span tree lights up the exact culprit <span class="mono" style="font-size:0.86rem;">span_id</span>.
+      </p>
+
+      <div class="arch-toolbar">
+        <div class="tab-group" role="tablist" aria-label="Architecture Views">
+          <button class="tab-btn active" id="view-tab-flow" role="tab" aria-selected="true" type="button">Animated OTel Trace Flow</button>
+          <button class="tab-btn" id="view-tab-arch" role="tab" aria-selected="false" type="button">Excalidraw System Architecture</button>
+        </div>
+        <div id="arch-zoom-controls" style="display:none;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+          <button class="btn btn-secondary" id="btn-zoom-out" type="button">Zoom Out</button>
+          <button class="btn btn-secondary mono" id="zoom-pct" type="button">100%</button>
+          <button class="btn btn-secondary" id="btn-zoom-in" type="button">Zoom In</button>
+          <a class="btn btn-accent" href="./architecture.excalidraw" download="llm-observability-otel-architecture.excalidraw">Download .excalidraw</a>
+        </div>
       </div>
 
-      <div class="workspace">
-        <aside class="trace-list-panel">
-          <div class="panel-header">
-            <h2>Exported OTel Traces</h2>
-            <span id="trace-count-badge" class="badge">0</span>
+      <!-- TAB 1: ANIMATED DISTRIBUTED TRACE FLOW -->
+      <div class="arch-viewport" id="panel-flow">
+        <div class="flow-controls">
+          <div class="tab-group" id="flow-scenario-btns" role="group" aria-label="Trace Failure Switcher">
+            <button class="tab-btn" data-scenario="HEALTHY" type="button">Healthy Trace</button>
+            <button class="tab-btn active-fail" data-scenario="BAD_RETRIEVAL_STALE_INDEX" type="button">Failure A: Stale Index (sim=0.0)</button>
+            <button class="tab-btn" data-scenario="AGENT_TOOL_LOOP" type="button">Failure B: 4x Tool Loop</button>
+            <button class="tab-btn" data-scenario="PROMPT_REGRESSION_TOKEN_BLOAT" type="button">Failure C: 10.6x Token Bloat</button>
           </div>
-          <div class="trace-list" id="trace-list"></div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-slate" id="btn-flow-play" type="button" aria-pressed="true">Pause Pulse</button>
+            <button class="btn btn-secondary" id="btn-flow-replay" type="button">Replay</button>
+            <button class="btn btn-accent" id="btn-flow-jump" type="button">Open in Waterfall →</button>
+          </div>
+        </div>
+
+        <div class="flow-svg-wrap">
+          <svg id="otel-flow-svg" class="flow-svg" viewBox="0 0 1120 448" role="img" aria-label="Animated OpenTelemetry distributed trace flow comparing naive HTTP 200 monitoring against trace-only culprit span attribution">
+            <defs>
+              <pattern id="bp-dots" width="20" height="20" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1.15" fill="rgba(15,23,42,0.12)" />
+              </pattern>
+              <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+              </marker>
+              <marker id="arrow-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626" />
+              </marker>
+              <marker id="arrow-pass" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669" />
+              </marker>
+              <filter id="pulse-glow" x="-60%" y="-60%" width="220%" height="220%">
+                <feGaussianBlur stdDeviation="4" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
+            <!-- Warm paper blueprint backdrop -->
+            <rect x="0" y="0" width="1120" height="448" fill="#FFFDF7" />
+            <rect x="0" y="0" width="1120" height="448" fill="url(#bp-dots)" />
+
+            <!-- Header strip inside diagram -->
+            <rect x="18" y="14" width="1084" height="34" fill="#F1EDE4" stroke="#0F172A" stroke-width="2" />
+            <text x="32" y="36" font-family="Martian Mono, monospace" font-size="11.5" font-weight="700" fill="#0F172A" id="svg-trace-header">LIVE RECORDED TRACE · loading...</text>
+            <text x="1088" y="36" text-anchor="end" font-family="Martian Mono, monospace" font-size="11" font-weight="700" fill="#0E7490" id="svg-model-header">HTTP 200 OK</text>
+
+            <!-- Connectors between 6 pipeline nodes -->
+            <path id="edge-0-1" d="M 176 140 L 204 140" stroke="#0F172A" stroke-width="2.5" fill="none" marker-end="url(#arrow-ink)" />
+            <path id="edge-1-2" d="M 358 140 L 386 140" stroke="#0F172A" stroke-width="2.5" fill="none" marker-end="url(#arrow-ink)" />
+            <path id="edge-2-3" d="M 540 140 L 568 140" stroke="#0F172A" stroke-width="2.5" fill="none" marker-end="url(#arrow-ink)" />
+            <path id="edge-3-4" d="M 722 140 L 750 140" stroke="#0F172A" stroke-width="2.5" fill="none" marker-end="url(#arrow-ink)" />
+            <path id="edge-4-5" d="M 904 140 L 932 140" stroke="#0F172A" stroke-width="2.5" fill="none" marker-end="url(#arrow-ink)" />
+
+            <!-- Retry loop arc above tool.execute (shown on Failure B) -->
+            <path id="tool-loop-arc" d="M 488 86 C 514 54, 412 54, 438 86" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="5 3" fill="none" marker-end="url(#arrow-red)" opacity="0" />
+            <rect id="tool-loop-pill-bg" x="415" y="53" width="96" height="19" fill="#FEE2E2" stroke="#DC2626" stroke-width="1.5" opacity="0" />
+            <text id="tool-loop-pill-txt" x="463" y="66" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#DC2626" opacity="0">LOOP x4 SAME HASH</text>
+
+            <!-- Branch paths to bottom monitors -->
+            <path id="edge-to-http" d="M 645 202 L 645 246 L 280 246 L 280 278" stroke="#059669" stroke-width="2.5" stroke-dasharray="6 4" fill="none" marker-end="url(#arrow-pass)" />
+            <rect x="330" y="234" width="230" height="22" fill="#D1FAE5" stroke="#0F172A" stroke-width="1.5" />
+            <text x="445" y="249" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#059669" id="svg-http-wire">HTTP 200 OK · 656 CHARS FLUENT TEXT</text>
+
+            <path id="edge-to-rca" d="M 1016 202 L 1016 246 L 830 246 L 830 278" stroke="#0F172A" stroke-width="2.5" fill="none" marker-end="url(#arrow-ink)" />
+            <rect x="822" y="234" width="180" height="22" fill="#E0F2FE" stroke="#0F172A" stroke-width="1.5" />
+            <text x="912" y="249" text-anchor="middle" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0B5D73">SPANS ONLY · 0 PROSE</text>
+
+            <!-- 6 PIPELINE STAGE NODES -->
+            <!-- Node 0: agent.run -->
+            <g id="node-0" class="flow-node">
+              <rect x="26" y="92" width="152" height="110" fill="#0F172A" />
+              <rect id="box-0" x="22" y="88" width="152" height="110" fill="#FFFFFF" stroke="#0F172A" stroke-width="2" />
+              <rect id="bar-0" x="22" y="88" width="152" height="24" fill="#1E293B" stroke="#0F172A" stroke-width="2" />
+              <text x="32" y="104" font-family="Martian Mono, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">01 agent.run</text>
+              <text x="32" y="129" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0E7490" id="n0-span">span=...</text>
+              <text x="32" y="146" font-family="Schibsted Grotesk, sans-serif" font-size="11" font-weight="600" fill="#0F172A" id="n0-l1">Root OTel Span</text>
+              <text x="32" y="164" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569" id="n0-l2">http=200</text>
+              <text x="32" y="182" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569" id="n0-l3">prompt=v1</text>
+            </g>
+
+            <!-- Node 1: rag.retrieve -->
+            <g id="node-1" class="flow-node">
+              <rect x="210" y="92" width="150" height="110" fill="#0F172A" />
+              <rect id="box-1" x="206" y="88" width="150" height="110" fill="#FFFFFF" stroke="#0F172A" stroke-width="2" />
+              <rect id="bar-1" x="206" y="88" width="150" height="24" fill="#0E7490" stroke="#0F172A" stroke-width="2" />
+              <text x="216" y="104" font-family="Martian Mono, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">02 rag.retrieve</text>
+              <text x="216" y="129" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0E7490" id="n1-span">span=...</text>
+              <text x="216" y="146" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0F172A" id="n1-l1">max_sim=0.0</text>
+              <text x="216" y="164" font-family="Martian Mono, monospace" font-size="9" fill="#475569" id="n1-l2">index_v0_stale</text>
+              <text x="216" y="182" font-family="Martian Mono, monospace" font-size="9.5" fill="#475569" id="n1-l3">doc_ids=[]</text>
+            </g>
+
+            <!-- Node 2: tool.execute -->
+            <g id="node-2" class="flow-node">
+              <rect x="392" y="92" width="150" height="110" fill="#0F172A" />
+              <rect id="box-2" x="388" y="88" width="150" height="110" fill="#FFFFFF" stroke="#0F172A" stroke-width="2" />
+              <rect id="bar-2" x="388" y="88" width="150" height="24" fill="#6D28D9" stroke="#0F172A" stroke-width="2" />
+              <text x="398" y="104" font-family="Martian Mono, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">03 tool.execute</text>
+              <text x="398" y="129" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#6D28D9" id="n2-span">span=...</text>
+              <text x="398" y="146" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0F172A" id="n2-l1">spans=1x</text>
+              <text x="398" y="164" font-family="Martian Mono, monospace" font-size="9" fill="#475569" id="n2-l2">status=ok</text>
+              <text x="398" y="182" font-family="Martian Mono, monospace" font-size="9" fill="#475569" id="n2-l3">args_hash=...</text>
+            </g>
+
+            <!-- Node 3: llm.call -->
+            <g id="node-3" class="flow-node">
+              <rect x="574" y="92" width="150" height="110" fill="#0F172A" />
+              <rect id="box-3" x="570" y="88" width="150" height="110" fill="#FFFFFF" stroke="#0F172A" stroke-width="2" />
+              <rect id="bar-3" x="570" y="88" width="150" height="24" fill="#059669" stroke="#0F172A" stroke-width="2" />
+              <text x="580" y="104" font-family="Martian Mono, monospace" font-size="10.5" font-weight="700" fill="#FFFFFF">04 llm.call</text>
+              <text x="580" y="129" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#059669" id="n3-span">span=...</text>
+              <text x="580" y="146" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0F172A" id="n3-l1">in_tok=157</text>
+              <text x="580" y="164" font-family="Martian Mono, monospace" font-size="9" fill="#475569" id="n3-l2">ttft=724 ms</text>
+              <text x="580" y="182" font-family="Martian Mono, monospace" font-size="9" fill="#475569" id="n3-l3">cost=$0.00001</text>
+            </g>
+
+            <!-- Node 4: JSONLSpanExporter -->
+            <g id="node-4" class="flow-node">
+              <rect x="756" y="92" width="150" height="110" fill="#0F172A" />
+              <rect id="box-4" x="752" y="88" width="150" height="110" fill="#F1EDE4" stroke="#0F172A" stroke-width="2" />
+              <rect id="bar-4" x="752" y="88" width="150" height="24" fill="#0F172A" stroke="#0F172A" stroke-width="2" />
+              <text x="762" y="104" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="#FFFFFF">05 OTel Exporter</text>
+              <text x="762" y="129" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0F172A">JSONLSpanExporter</text>
+              <text x="762" y="147" font-family="Schibsted Grotesk, sans-serif" font-size="10.8" fill="#475569" id="n4-l1">4 OTel spans flushed</text>
+              <text x="762" y="165" font-family="Martian Mono, monospace" font-size="9" fill="#0B5D73">extra="forbid"</text>
+              <text x="762" y="182" font-family="Martian Mono, monospace" font-size="9" fill="#475569">0 response prose</text>
+            </g>
+
+            <!-- Node 5: Trace-Only Diagnostics Engine -->
+            <g id="node-5" class="flow-node">
+              <rect x="938" y="92" width="162" height="110" fill="#0F172A" />
+              <rect id="box-5" x="934" y="88" width="162" height="110" fill="#FFFFFF" stroke="#0F172A" stroke-width="2" />
+              <rect id="bar-5" x="934" y="88" width="162" height="24" fill="#0E7490" stroke="#0F172A" stroke-width="2" />
+              <text x="944" y="104" font-family="Martian Mono, monospace" font-size="10" font-weight="700" fill="#FFFFFF">06 Trace-Only RCA</text>
+              <text x="944" y="129" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#0F172A" id="n5-l1">3 Span Detectors</text>
+              <text x="944" y="147" font-family="Martian Mono, monospace" font-size="9" fill="#475569">sim &lt; 0.35</text>
+              <text x="944" y="164" font-family="Martian Mono, monospace" font-size="9" fill="#475569">args_hash &gt;= 3x</text>
+              <text x="944" y="181" font-family="Martian Mono, monospace" font-size="9" fill="#475569">tokens &gt;= 3x med</text>
+            </g>
+
+            <!-- BOTTOM PANEL LEFT: NAIVE HTTP-200 MONITOR (STAYS DECEPTIVELY GREEN!) -->
+            <g id="monitor-http">
+              <rect x="26" y="284" width="510" height="146" fill="#0F172A" />
+              <rect x="22" y="280" width="510" height="146" fill="#D1FAE5" stroke="#0F172A" stroke-width="2.5" />
+              <rect x="22" y="280" width="510" height="30" fill="#059669" stroke="#0F172A" stroke-width="2" />
+              <text x="36" y="300" font-family="Martian Mono, monospace" font-size="11.5" font-weight="700" fill="#FFFFFF">NAIVE HTTP-200 MONITOR (STATUS + RESPONSE LENGTH)</text>
+              <text x="36" y="334" font-family="Schibsted Grotesk, sans-serif" font-size="17" font-weight="800" fill="#065F46" id="http-verdict-title">✓ PASS — HEALTHY (NO ALERT FIRED)</text>
+              <text x="36" y="360" font-family="Martian Mono, monospace" font-size="11" font-weight="600" fill="#0F172A" id="http-verdict-l1">status_code=200 · response_chars=656 · exceptions=0</text>
+              <text x="36" y="384" font-family="Newsreader, Georgia, serif" font-size="13.5" fill="#1E293B" id="http-verdict-l2">Blind to stale vector index, tool loops, and 10.6x token regressions.</text>
+              <rect x="36" y="396" width="218" height="20" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.5" />
+              <text x="45" y="410" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#059669" id="http-verdict-badge">BENCHMARK CATCH RATE: 0 / 15</text>
+            </g>
+
+            <!-- BOTTOM PANEL RIGHT: OTEL TRACE-ONLY RCA VERDICT -->
+            <g id="monitor-otel">
+              <rect x="574" y="284" width="526" height="146" fill="#0F172A" />
+              <rect id="otel-card-bg" x="570" y="280" width="526" height="146" fill="#FEE2E2" stroke="#0F172A" stroke-width="2.5" />
+              <rect id="otel-card-bar" x="570" y="280" width="526" height="30" fill="#DC2626" stroke="#0F172A" stroke-width="2" />
+              <text x="584" y="300" font-family="Martian Mono, monospace" font-size="11.5" font-weight="700" fill="#FFFFFF">OTEL TRACE-ONLY DIAGNOSTICS ENGINE (SPANS ONLY)</text>
+              <text x="584" y="334" font-family="Schibsted Grotesk, sans-serif" font-size="16.5" font-weight="800" fill="#991B1B" id="otel-verdict-title">✕ SILENT-200 CAUGHT: BAD_RETRIEVAL_STALE_INDEX</text>
+              <text x="584" y="360" font-family="Martian Mono, monospace" font-size="11" font-weight="700" fill="#0F172A" id="otel-verdict-l1">culprit_span_id=89d062c635915b01 (agent.run → rag.retrieve)</text>
+              <text x="584" y="384" font-family="Martian Mono, monospace" font-size="10.2" fill="#475569" id="otel-verdict-l2">rag.max_similarity=0.0 &lt; 0.35 · rag.doc_ids=[] · index_v0_stale</text>
+              <rect id="otel-badge-bg" x="584" y="396" width="286" height="20" fill="#FFFFFF" stroke="#0F172A" stroke-width="1.5" />
+              <text x="593" y="410" font-family="Martian Mono, monospace" font-size="9.5" font-weight="700" fill="#DC2626" id="otel-verdict-badge">EXACT CULPRIT PINPOINTED · 0 PROSE READ</text>
+            </g>
+
+            <!-- Animated W3C trace pulse orbs (driven by JS requestAnimationFrame) -->
+            <circle id="pulse-main" cx="98" cy="140" r="8" fill="#0E7490" stroke="#0F172A" stroke-width="2" filter="url(#pulse-glow)" />
+            <circle id="pulse-http" cx="645" cy="202" r="6" fill="#059669" stroke="#0F172A" stroke-width="1.8" opacity="0" />
+          </svg>
+        </div>
+
+        <div class="flow-narration" aria-live="polite">
+          <div>
+            <span class="tag tag-accent" id="flow-stage-badge">STAGE 01</span>
+            <span id="flow-stage-text" style="margin-left:0.5rem;font-weight:600;">Initializing trace flow from recorded live spans...</span>
+          </div>
+          <span class="mono" style="font-size:0.71rem;color:var(--ink-muted);" id="flow-stage-timing"></span>
+        </div>
+      </div>
+
+      <!-- TAB 2: ZOOMABLE EXCALIDRAW SVG -->
+      <div class="arch-viewport arch-img-wrap" id="panel-arch" style="display:none;">
+        <img id="diagram-img" class="arch-img" src="./architecture.svg" alt="LLM Observability OpenTelemetry System Architecture (Excalidraw)" />
+      </div>
+    </section>
+
+    <!-- §03 OTEL SPAN WATERFALL WORKBENCH -->
+    <section class="section" id="workbench">
+      <div class="section-kicker">§03 · OpenTelemetry Span Waterfall &amp; Attribute Inspector</div>
+      <h2>Inspect all 30 live traces, toggle compressed log scale, and audit culprit attributes</h2>
+      <p class="section-intro">
+        In a 2,312 ms LLM request, a 0.14 ms stale retrieval span or 55 ms tool loop collapses into the left margin on a linear axis. Use <strong>Compressed (Log)</strong> scale to inspect sub-millisecond spans cleanly (bar widths are logarithmic, not proportional to duration), or switch to <strong>Linear Time</strong> for raw latency proportions. Every row is keyboard-accessible and deep-linkable via <span class="mono" style="font-size:0.86rem;">#trace=&lt;trace_id&gt;</span>.
+      </p>
+
+      <div class="workbench-toolbar">
+        <div class="tab-group" id="filter-pills" role="group" aria-label="Filter Traces by Classification">
+          <button class="tab-btn active" data-filter="ALL" type="button">All (30)</button>
+          <button class="tab-btn" data-filter="HEALTHY" type="button">Healthy (15)</button>
+          <button class="tab-btn" data-filter="BAD_RETRIEVAL_STALE_INDEX" type="button">Stale Index (5)</button>
+          <button class="tab-btn" data-filter="AGENT_TOOL_LOOP" type="button">Tool Loop (5)</button>
+          <button class="tab-btn" data-filter="PROMPT_REGRESSION_TOKEN_BLOAT" type="button">Token Bloat (5)</button>
+        </div>
+        <div style="display:flex;gap:0.55rem;align-items:center;flex-wrap:wrap;">
+          <span class="tag tag-slate" id="calibration-note">Baseline: 281.5 in-tok (3x spike)</span>
+          <div class="tab-group" role="group" aria-label="Waterfall Time Scale">
+            <button class="tab-btn active" id="scale-log" type="button">Compressed (Log)</button>
+            <button class="tab-btn" id="scale-linear" type="button">Linear Time</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wb-workspace">
+        <aside class="card trace-list-card">
+          <div class="panel-head">
+            <h3>Exported OTel Traces</h3>
+            <span class="tag tag-accent" id="trace-count-badge">0</span>
+          </div>
+          <div class="trace-list" id="trace-list" aria-label="Recorded OpenTelemetry Traces"></div>
         </aside>
 
-        <div class="detail-panel" id="detail-panel">
-          <div class="empty-state">Select a trace to inspect its W3C OpenTelemetry span waterfall and trace-only diagnosis.</div>
+        <div class="card detail-card" id="detail-panel" aria-live="polite">
+          <p class="mono" style="color:var(--ink-muted);text-align:center;padding:3rem 1rem;">Loading 30 recorded OpenTelemetry traces...</p>
         </div>
       </div>
     </section>
 
-    <section id="tab-benchmark" class="tab-panel">
-      <div class="card">
-        <h2>Baseline HTTP Monitor vs. OTel Trace-Only Diagnostics Engine</h2>
-        <p class="muted" id="bench-meta">Loading live 30-trace benchmark results...</p>
-        <div class="table-wrap">
-          <table class="data-table" id="comparison-table">
-            <thead>
-              <tr>
-                <th>Metric</th>
-                <th>Baseline (HTTP + Length/Error)</th>
-                <th>OTel Trace-Only Engine</th>
-                <th>Delta</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+    <!-- §04 LIVE 30-TRACE BENCHMARK EVAL -->
+    <section class="section" id="benchmark">
+      <div class="section-kicker">§04 · Live 30-Trace Hugging Face Router Benchmark</div>
+      <h2>Naive HTTP floor vs. OTel Trace-Only Engine, cost skew, and threshold sensitivity</h2>
+      <p class="section-intro">
+        Every metric below is rendered directly from <span class="mono" style="font-size:0.86rem;">./data/results.json</span> (30 live runs across Llama-3.1-8B-Instruct and Qwen-2.5-72B-Instruct, 135 exported spans, $0.005291 live spend).
+      </p>
+
+      <div class="grid-2" style="margin-bottom:1.1rem;">
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.85rem;">Headline Lift: Naive HTTP Floor vs. OTel Trace-Only Rules</h3>
+          <div id="comparison-bars"></div>
+        </div>
+
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.85rem;">Empirical Threshold Gaps (Computed from 135 Live Spans)</h3>
+          <div class="bar-row">
+            <div class="bar-meta"><span class="mono" style="font-size:0.74rem;">rag.max_similarity (&lt; 0.35)</span><span class="mono">0.0000 vs 0.3901–0.7140</span></div>
+            <div class="bar-track"><div class="bar-fill bar-teal" style="width:55%;">Empty gap (0.00, 0.39) · 0.41 causes 3 FPs</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-meta"><span class="mono" style="font-size:0.74rem;">tool.args_hash repeats (&gt;= 3)</span><span class="mono">1x (25 traces) vs 4x (5 traces)</span></div>
+            <div class="bar-track"><div class="bar-fill bar-up" style="width:75%;">Thresholds 2, 3, and 4 yield identical 15/15</div></div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-meta"><span class="mono" style="font-size:0.74rem;">input_tokens / 281.5 (&gt;= 3.0x)</span><span class="mono">0.48x–1.39x vs 10.52x–10.92x</span></div>
+            <div class="bar-track"><div class="bar-fill bar-amber" style="width:92%;">Any multiplier in (1.39x, 10.52x] scores 15/15</div></div>
+          </div>
+          <p class="mono" style="font-size:0.69rem;color:var(--ink-muted);margin-top:0.7rem;line-height:1.55;">
+            Staff Takeaway: Perfect F1 = 1.000 reflects wide planted separation, not immunity to noisy production traffic. Real value is per-request span_id localization.
+          </p>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Per-Failure Breakdown (Live Hugging Face Router Traces)</h2>
-        <div class="table-wrap">
-          <table class="data-table" id="breakdown-table">
-            <thead>
-              <tr>
-                <th>Scenario</th>
-                <th>Count</th>
-                <th>HTTP 200 Rate</th>
-                <th>Baseline Caught</th>
-                <th>OTel Caught</th>
-                <th>Mean Input Tokens</th>
-                <th>Mean Similarity</th>
-                <th>Mean Tool Spans</th>
-                <th>Mean Cost (USD)</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+      <div class="grid-2" style="margin-bottom:1.25rem;">
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.7rem;">Per-Scenario Live Telemetry Breakdown</h3>
+          <div class="table-wrap" style="box-shadow:none;">
+            <table id="breakdown-table">
+              <thead>
+                <tr>
+                  <th>Scenario</th>
+                  <th>n</th>
+                  <th>HTTP 200</th>
+                  <th>Naive</th>
+                  <th>OTel</th>
+                  <th>In-Tok</th>
+                  <th>Max Sim</th>
+                  <th>Tools</th>
+                  <th>Mean Cost</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </div>
+
+        <div class="card">
+          <h3 style="font-size:1.02rem;font-weight:800;margin-bottom:0.7rem;">Per-Model Cost Reality (Why Pooled Cost Medians Mislead)</h3>
+          <div class="table-wrap" style="box-shadow:none;">
+            <table id="model-cost-table">
+              <thead>
+                <tr>
+                  <th>Model &amp; Subset</th>
+                  <th>n</th>
+                  <th>Med In-Tok</th>
+                  <th>Med Cost</th>
+                  <th>Min – Max Cost</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <p class="mono" style="font-size:0.68rem;color:var(--ink-muted);margin-top:0.6rem;line-height:1.5;">
+            Bloated Llama on Groq ($0.000161, 10.58x tokens) is cheaper than healthy Qwen-72B ($0.000183). Production baselines must key by (model, prompt_version, route).
+          </p>
+        </div>
+      </div>
+
+      <h3 style="font-size:1.12rem;font-weight:800;margin:1.35rem 0 0.65rem;">30-Trace Live Explorer (Click Any Row to Open Waterfall in §03)</h3>
+      <div class="filter-row">
+        <button class="tab-btn active" data-table-filter="ALL" type="button">All (30)</button>
+        <button class="tab-btn" data-table-filter="HEALTHY" type="button">Healthy (15)</button>
+        <button class="tab-btn" data-table-filter="BAD_RETRIEVAL_STALE_INDEX" type="button">Stale Index (5)</button>
+        <button class="tab-btn" data-table-filter="AGENT_TOOL_LOOP" type="button">Tool Loop (5)</button>
+        <button class="tab-btn" data-table-filter="PROMPT_REGRESSION_TOKEN_BLOAT" type="button">Token Bloat (5)</button>
+        <input type="text" id="trace-search" placeholder="Search trace_id, span_id, model, provider..." aria-label="Search recorded traces" style="max-width:300px;" />
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Case ID</th>
+              <th>Trace ID</th>
+              <th>Model (Provider)</th>
+              <th>HTTP 200</th>
+              <th>Naive Floor</th>
+              <th>OTel RCA + Culprit Span</th>
+              <th>In-Tok</th>
+              <th>Max Sim</th>
+              <th>Duration</th>
+              <th>Cost</th>
+            </tr>
+          </thead>
+          <tbody id="traces-explorer-tbody">
+            <tr><td colspan="10" class="mono" style="text-align:center;color:var(--ink-muted);">Loading 30 live traces from ./data/results.json...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="footnote" id="bench-footnote">
+        <strong>Benchmark Methodology Footnote:</strong> Loading metadata from ./data/results.json...
       </div>
     </section>
 
-    <section id="tab-architecture" class="tab-panel">
-      <div class="card arch-card">
-        <h2>System Architecture — OTel GenAI Pipeline &amp; Trace-Only Diagnostics</h2>
-        <p class="muted">Rendered directly from <code>doc/architecture.excalidraw</code>.</p>
-        <div class="arch-frame">
-          <img src="/architecture.svg" alt="LLM Observability OpenTelemetry Architecture" />
+    <!-- §05 ENGINEERING TRADE-OFFS, SEMCONV & FAILURE MODES -->
+    <section class="section" id="tradeoffs">
+      <div class="section-kicker">§05 · Staff Engineering Trade-Offs, SemConv Audit &amp; Where Trace-Only RCA Fails</div>
+      <h2>Honest boundaries: OTel spec compliance, overhead caveats, and blind spots</h2>
+      <p class="section-intro">
+        Every observability architecture has failure modes. Below is the candid audit from our two-pass Staff Observability review (<span class="mono" style="font-size:0.86rem;">doc/fable52_review.md</span>) documenting exactly where this <span class="mono" style="font-size:0.86rem;">v0</span> prototype shines and where production hardening is required.
+      </p>
+
+      <div class="grid-2" style="margin-bottom:1.1rem;">
+        <div class="card">
+          <span class="tag tag-accent" style="margin-bottom:0.45rem;">OTel GenAI SemConv Compliance Audit (v0 Schema)</span>
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:0.45rem;">6 Spec Keys Compliant · Custom Extensions Explicitly Labeled</h3>
+          <p style="font-size:0.85rem;color:var(--ink-muted);margin-bottom:0.65rem;">
+            The committed 135-span JSONL preserves the exact recorded <span class="mono" style="font-size:0.76rem;">v0</span> schema. Full v1 production migration mapping lives in <span class="mono" style="font-size:0.76rem;">doc/system_design.md</span>:
+          </p>
+          <pre class="code-panel">COMPLIANT (6): gen_ai.request.model, gen_ai.response.model,
+               gen_ai.usage.input_tokens, gen_ai.usage.output_tokens,
+               gen_ai.agent.name, http.response.status_code
+DEPRECATED:    gen_ai.system -> gen_ai.provider.name
+               deployment.environment -> deployment.environment.name
+RESERVED KEY:  gen_ai.usage.cost_usd -> llm_obs.usage.cost_usd
+MISSING DIAG:  gen_ai.operation.name, gen_ai.response.finish_reasons,
+               error.type, StatusCode.ERROR on failing tool spans
+PII / CARD:    rag.query is raw text in v0 -> hash in production</pre>
+        </div>
+
+        <div class="card">
+          <span class="tag tag-violet" style="margin-bottom:0.45rem;">Overhead Accounting &amp; Tail-Sampling Realities</span>
+          <h3 style="font-size:1rem;font-weight:800;margin-bottom:0.45rem;">92.8 µs/span Sync JSONL · What Is (and Isn't) Measured</h3>
+          <p style="font-size:0.85rem;color:var(--ink-muted);margin-bottom:0.65rem;">
+            Local single-threaded benchmark (500 traces / 2,000 spans): <span class="mono" style="font-size:0.76rem;">0.0928 ms/span</span> (<span class="mono" style="font-size:0.76rem;">0.0046%</span> of 2.02s request), <span class="mono" style="font-size:0.76rem;">0.3713 ms/trace</span> (<span class="mono" style="font-size:0.76rem;">0.0184%</span>), <span class="mono" style="font-size:0.76rem;">~10,776 spans/s/core</span>, <span class="mono" style="font-size:0.76rem;">895.7 B/span</span>.
+          </p>
+          <pre class="code-panel">MEASURED:     Single-thread SimpleSpanProcessor(JSONLSpanExporter)
+UNMEASURED:   p50/p99 variance, GC pause isolation, BatchSpanProcessor
+              queue drops (default 2,048), OTLP protobuf/gzip CPU
+TAIL-SAMPLE:  OTel Collector tail_sampling uses STATIC per-trace rules
+              (needs trace-ID-affine routing + decision_wait budget);
+              never compute medians downstream of a 5% healthy sampler!</pre>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="problem-card" style="border-top-color:var(--fail);">
+          <div>
+            <span class="tag tag-fail">Blind Spot 01 · False Negatives</span>
+            <h3>Semantic Hallucinations &amp; High-Sim Poisoning</h3>
+            <p>A superseded runbook scoring <span class="mono" style="font-size:0.75rem;">0.71</span> cosine similarity, a faithful-retrieval hallucination, a 40-token prompt injection, or a <span class="mono" style="font-size:0.75rem;">finish_reason=length</span> truncation all pass current span invariants. Requires async groundedness evals &amp; doc-freshness attributes.</p>
+          </div>
+          <div class="problem-stat">Fix: Add finish_reasons, doc_age_days &amp; async eval spans</div>
+        </div>
+        <div class="problem-card" style="border-top-color:var(--amber);">
+          <div>
+            <span class="tag tag-amber">Blind Spot 02 · False Positives</span>
+            <h3>Legitimate Polling, Long Prompts &amp; Abstention</h3>
+            <p>Polling <span class="mono" style="font-size:0.75rem;">get_job_status(id)</span> 5x triggers tool-loop; pasting a 4k-token stack trace trips 3x token bloat; valid out-of-scope abstention (<span class="mono" style="font-size:0.75rem;">doc_ids=[]</span>) trips stale index; blue/green <span class="mono" style="font-size:0.75rem;">index_v4</span> trips hardcoded <span class="mono" style="font-size:0.75rem;">index_v3</span>.</p>
+          </div>
+          <div class="problem-stat">Fix: Separate system vs user tokens &amp; allowlist polling</div>
+        </div>
+        <div class="problem-card" style="border-top-color:var(--accent);">
+          <div>
+            <span class="tag tag-accent">Blind Spot 03 · Drift &amp; Fail-Open</span>
+            <h3>&gt;50% Canary Absorption &amp; Missing Usage</h3>
+            <p>A rolling batch median flips once a bad canary crosses 50% traffic. Missing streaming usage on client abort defaults to <span class="mono" style="font-size:0.75rem;">input_tokens=0</span> (fails open as HEALTHY), and varied-arg tool loops (<span class="mono" style="font-size:0.75rem;">limit=10, 11</span>) evade exact <span class="mono" style="font-size:0.75rem;">args_hash</span>.</p>
+          </div>
+          <div class="problem-stat">Fix: Pin control-cohort baseline &amp; emit UNKNOWN on gaps</div>
         </div>
       </div>
     </section>
   </main>
 
-  <script src="/static/app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
